@@ -1,0 +1,157 @@
+
+#include <WiFi.h>
+#include <Wire.h>
+#include <time.h>
+#include <DHT.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+
+// WIFI
+const char* ssid = "YOUR_WIFI_NAME";
+const char* password = "YOUR_WIFI_PASSWORD";
+
+// DISPLAY
+#define SCREEN_WIDTH 128
+#define SCREEN_HEIGHT 64
+#define OLED_RESET -1
+
+Adafruit_SSD1306 display(
+  SCREEN_WIDTH,
+  SCREEN_HEIGHT,
+  &Wire,
+  OLED_RESET
+);
+
+// DHT11
+#define DHTPIN 4
+#define DHTTYPE DHT11
+
+DHT dht(DHTPIN, DHTTYPE);
+
+// CZECH TIME
+const char* ntpServer = "pool.ntp.org";
+
+void setup() {
+  Serial.begin(115200);
+
+  Wire.begin(21, 22);
+
+  if (!display.begin(SSD1306_SWITCHCAPVCC, 0x3C)) {
+    Serial.println("OLED ERROR");
+    while (true);
+  }
+
+  dht.begin();
+
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setTextSize(2);
+  display.setCursor(10, 20);
+  display.println("STARTING");
+  display.display();
+
+  WiFi.begin(ssid, password);
+
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setCursor(0, 20);
+  display.println("Connecting WiFi...");
+  display.display();
+
+  int attempts = 0;
+
+  while (WiFi.status() != WL_CONNECTED && attempts < 30) {
+    delay(500);
+    attempts++;
+  }
+
+  if (WiFi.status() == WL_CONNECTED) {
+    // Automatic Czech summer/winter time
+    configTzTime(
+      "CET-1CEST,M3.5.0,M10.5.0/3",
+      ntpServer
+    );
+  }
+}
+
+void loop() {
+  float temperature = dht.readTemperature();
+  float humidity = dht.readHumidity();
+
+  struct tm timeinfo;
+  bool timeValid = getLocalTime(&timeinfo, 100);
+
+  display.clearDisplay();
+
+  // CLOCK
+  display.setTextColor(SSD1306_WHITE);
+
+  if (timeValid) {
+    display.setTextSize(2);
+    display.setCursor(18, 0);
+
+    if (timeinfo.tm_hour < 10) display.print("0");
+    display.print(timeinfo.tm_hour);
+    display.print(":");
+
+    if (timeinfo.tm_min < 10) display.print("0");
+    display.print(timeinfo.tm_min);
+    display.print(":");
+
+    if (timeinfo.tm_sec < 10) display.print("0");
+    display.print(timeinfo.tm_sec);
+
+    // DATE
+    display.setTextSize(1);
+    display.setCursor(27, 21);
+
+    if (timeinfo.tm_mday < 10) display.print("0");
+    display.print(timeinfo.tm_mday);
+    display.print("/");
+
+    if (timeinfo.tm_mon + 1 < 10) display.print("0");
+    display.print(timeinfo.tm_mon + 1);
+    display.print("/");
+    display.print(timeinfo.tm_year + 1900);
+  } else {
+    display.setTextSize(1);
+    display.setCursor(25, 10);
+    display.print("WAITING FOR TIME");
+  }
+
+  display.drawLine(0, 34, 127, 34, SSD1306_WHITE);
+
+  // TEMPERATURE
+  display.setTextSize(1);
+  display.setCursor(0, 40);
+  display.print("TEMP:");
+
+  display.setTextSize(2);
+  display.setCursor(0, 49);
+
+  if (!isnan(temperature)) {
+    display.print(temperature, 1);
+    display.print("C");
+  } else {
+    display.print("--.-C");
+  }
+
+  // HUMIDITY
+  display.setTextSize(1);
+  display.setCursor(82, 40);
+  display.print("HUMIDITY");
+
+  display.setTextSize(2);
+  display.setCursor(88, 49);
+
+  if (!isnan(humidity)) {
+    display.print((int)humidity);
+    display.print("%");
+  } else {
+    display.print("--%");
+  }
+
+  display.display();
+
+  delay(1000);
+}
